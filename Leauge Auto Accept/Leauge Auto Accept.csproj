@@ -19,7 +19,7 @@
     <Resource Include="icon.ico" />
     <PackageReference Include="NLog" Version="6.0.4" />
     <PackageReference Include="RestSharp" Version="114.1.0" />
-    <PackageReference Include="System.Management" Version="4.7.0" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
