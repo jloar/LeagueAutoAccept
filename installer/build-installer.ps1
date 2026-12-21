@@ -18,7 +18,7 @@ function Run($exe) {
 $version = ([xml](Get-Content $project)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 
 Run dotnet publish $project -c Release -r win-x64 --self-contained true -o $payload -v q `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+    '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true'
 
 # The installer shows the license as rich text
 $license = (Get-Content (Join-Path $repo 'LICENSE') -Raw).Replace('\', '\\').Replace('{', '\{').Replace('}', '\}') -replace "\r?\n", "\par`r`n"
