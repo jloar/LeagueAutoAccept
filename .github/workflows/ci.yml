@@ -1,0 +1,58 @@
+# Builds the app on every pull request and every push to main. Dependabot bumps merge themselves
+# once the build passes, majors included (as in loar-lab).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: build
+        run: dotnet build "Leauge Auto Accept.sln" -c Release -nologo
+
+  automerge:
+    needs: build
+    # always(): GitHub skips a job whose upstream was skipped unless its `if` has a status check.
+    if: >-
+      always() && needs.build.result == 'success' &&
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # DEPENDABOT_MERGE_TOKEN (a Dependabot secret: runs Dependabot starts can't read Actions
+      # secrets) is a fine-grained token with Contents, Pull requests and Workflows write.
+      # GITHUB_TOKEN can't merge a bump to a workflow file once main has moved past it.
+      # Without a working token (missing or expired) the bump merges with GITHUB_TOKEN instead,
+      # and a stranded workflow-file bump waits for "@dependabot recreate".
+      - name: merge the bump
+        run: |
+          if [ -n "$MERGE_TOKEN" ]; then
+            if GH_TOKEN=$MERGE_TOKEN gh pr merge --squash --delete-branch "$PR"; then exit 0; fi
+            echo "::warning::DEPENDABOT_MERGE_TOKEN couldn't merge (expired?); trying GITHUB_TOKEN"
+          fi
+          GH_TOKEN=$FALLBACK_TOKEN gh pr merge --squash --delete-branch "$PR"
+        env:
+          PR: ${{ github.event.pull_request.html_url }}
+          MERGE_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN }}
+          FALLBACK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
