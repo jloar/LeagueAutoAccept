@@ -25,6 +25,11 @@ namespace Leauge_Auto_Accept
         public static bool isAuthReady => leagueAuth != null;
         public static bool dataLoadFailed = false;
 
+        // The client answers with errors for a while after it starts, only call it a failure after this long
+        private static readonly TimeSpan preloadGracePeriod = TimeSpan.FromMinutes(1);
+        private static DateTime preloadStarted;
+        private static DateTime nextPreload;
+
         public static void CheckIfLeagueClientIsOpenTask()
         {
             // Redo the client setup if this task is restarted after a crash
@@ -55,31 +60,16 @@ namespace Leauge_Auto_Accept
                         //reset restclient
                         S_restClient?.Dispose(); S_restClient = null;
 
-
-                        // Check if preload data was enabled last time
-                        if (Settings.preloadData)
-                        {
-                            bool championsLoaded = false;
-                            try
-                            {
-                                championsLoaded = Data.loadChampionsList();
-                                if (Settings.useSummonerSpells)
-                                {
-                                    Data.loadSpellsList();
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                // Riot can change these responses in any patch, that should not block the main menu
-                                Log.Error(ex, "Failed to preload League data.");
-                            }
-                            dataLoadFailed = !championsLoaded;
-                        }
                         if (Settings.shouldAutoAcceptbeOn)
                         {
                             MainLogic.isAutoAcceptOn = true;
                         }
+
+                        preloadStarted = DateTime.UtcNow;
+                        nextPreload = preloadStarted;
                     }
+
+                    preloadData();
                 }
                 else
                 {
@@ -91,6 +81,43 @@ namespace Leauge_Auto_Accept
                     dataLoadFailed = false;
                 }
                 Thread.Sleep(2000);
+            }
+        }
+
+        // Called on every client check, so data that wasn't ready yet is picked up later
+        private static void preloadData()
+        {
+            if (Data.champsSorted.Count > 0)
+            {
+                dataLoadFailed = false;
+                return;
+            }
+
+            // Check if preload data was enabled last time
+            if (!Settings.preloadData || DateTime.UtcNow < nextPreload)
+            {
+                return;
+            }
+
+            try
+            {
+                Data.loadChampionsList();
+                if (Settings.useSummonerSpells)
+                {
+                    Data.loadSpellsList();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Riot can change these responses in any patch, that should not block the main menu
+                Log.Error(ex, "Failed to preload League data.");
+            }
+
+            bool graceOver = DateTime.UtcNow - preloadStarted > preloadGracePeriod;
+            dataLoadFailed = Data.champsSorted.Count == 0 && graceOver;
+            if (graceOver)
+            {
+                nextPreload = DateTime.UtcNow.AddSeconds(30);
             }
         }
 
